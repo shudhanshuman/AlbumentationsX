@@ -1113,6 +1113,50 @@ def test_image_only_transforms_apply_to_volume(transform_cls, kwargs, dtype):
     np.testing.assert_array_equal(actual, expected)
 
 
+@pytest.mark.parametrize(
+    ("height", "width", "expected_shape"),
+    [
+        (0.5, 3, (4, 3)),
+        (3, 0.5, (3, 6)),
+        (1.0, 1.0, (8, 12)),
+        (1, 1, (1, 1)),
+        (10, 0.5, (8, 6)),
+    ],
+)
+def test_coarse_dropout_dimension_units(height: float, width: float, expected_shape: tuple[int, int]) -> None:
+    dropout = A.CoarseDropout(
+        num_holes_range=(1, 1),
+        hole_height_range=(height, height),
+        hole_width_range=(width, width),
+        fill=0,
+        p=1,
+    )
+    pipeline = A.Compose([dropout], strict=True, seed=137)
+    erased = pipeline(image=np.ones((8, 12), dtype=np.uint8))["image"] == 0
+
+    assert (erased.any(axis=1).sum(), erased.any(axis=0).sum()) == expected_shape
+    assert erased.sum() == prod(expected_shape)
+
+
+def test_coarse_dropout_samples_mixed_ranges() -> None:
+    dropout = A.CoarseDropout(
+        num_holes_range=(1, 1),
+        hole_height_range=(0.5, 1.0),
+        hole_width_range=(2, 4),
+        fill=0,
+        p=1,
+    )
+    pipeline = A.Compose([dropout], strict=True, seed=137)
+    image = np.ones((8, 12), dtype=np.uint8)
+    holes = [pipeline(image=image)["image"] == 0 for _ in range(16)]
+    heights = {hole.any(axis=1).sum() for hole in holes}
+    widths = {hole.any(axis=0).sum() for hole in holes}
+
+    assert len(heights) > 1
+    assert heights <= {4, 5, 6, 7}
+    assert widths == {2, 3, 4}
+
+
 def test_constrained_coarse_dropout_with_mask():
     """Test ConstrainedCoarseDropout with segmentation mask."""
     image = np.zeros((100, 100, 3), dtype=np.uint8)

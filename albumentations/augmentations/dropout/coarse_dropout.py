@@ -25,6 +25,19 @@ from albumentations.core.type_definitions import VECTOR_FIELD_TARGETS, Targets
 __all__ = ["CoarseDropout", "ConstrainedCoarseDropout", "Erasing"]
 
 
+def _sample_hole_dimension(
+    dimension: int,
+    bounds: tuple[int | float, int | float],
+    size: int,
+    sampling: SamplingContext,
+) -> np.ndarray:
+    low, high = bounds
+    if isinstance(low, int) and isinstance(high, int):
+        return sampling.random_generator.integers(min(low, dimension), min(high, dimension) + 1, size=size)
+
+    return (dimension * sampling.random_generator.uniform(low, high, size=size)).astype(int)
+
+
 class CoarseDropout(BaseDropout):
     """Randomly drop rectangular regions from image (and optionally mask). num_holes_range,
     hole_size_range, fill. For robustness and regularization.
@@ -116,13 +129,13 @@ class CoarseDropout(BaseDropout):
         ]
 
         hole_height_range: Annotated[
-            tuple[float, float] | tuple[int, int],
+            tuple[int | float, int | float],
             AfterValidator(nondecreasing),
             AfterValidator(check_range_bounds(0, None)),
         ]
 
         hole_width_range: Annotated[
-            tuple[float, float] | tuple[int, int],
+            tuple[int | float, int | float],
             AfterValidator(nondecreasing),
             AfterValidator(check_range_bounds(0, None)),
         ]
@@ -152,27 +165,10 @@ class CoarseDropout(BaseDropout):
         """Calculate random hole dimensions from hole_size_range and image shape. Returns (h, w)
         for each hole. Used by CoarseDropout sample_parameters.
         """
-        height, width = image_shape[:2]
-
-        if height_range[1] >= 1:
-            min_height = height_range[0]
-            max_height = min(height_range[1], height)
-
-            min_width = width_range[0]
-            max_width = min(width_range[1], width)
-
-            hole_heights = sampling.random_generator.integers(int(min_height), int(max_height + 1), size=size)
-            hole_widths = sampling.random_generator.integers(int(min_width), int(max_width + 1), size=size)
-
-        else:  # Assume float
-            hole_heights = (
-                height * sampling.random_generator.uniform(height_range[0], height_range[1], size=size)
-            ).astype(int)
-            hole_widths = (width * sampling.random_generator.uniform(width_range[0], width_range[1], size=size)).astype(
-                int
-            )
-
-        return hole_heights, hole_widths
+        return (
+            _sample_hole_dimension(image_shape[0], height_range, size, sampling),
+            _sample_hole_dimension(image_shape[1], width_range, size, sampling),
+        )
 
     def sample_parameters(
         self,

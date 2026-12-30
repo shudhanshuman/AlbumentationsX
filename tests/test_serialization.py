@@ -1093,6 +1093,15 @@ def test_serialization_includes_compose_strict_but_excludes_transform_strict() -
     assert "strict" not in transform_dict
 
 
+def test_coarse_dropout_preserves_dimension_units_in_json() -> None:
+    transform = A.CoarseDropout(hole_height_range=(1, 1), hole_width_range=(1.0, 1.0), num_holes_range=(1, 1), p=1)
+    restored = A.from_dict(json.loads(json.dumps(A.to_dict(transform))))
+    result = A.Compose([restored], seed=137)(image=np.ones((8, 12), dtype=np.uint8))["image"]
+
+    assert (result == 0).sum() == 12
+    assert (result == 0).all(axis=1).sum() == 1
+
+
 def test_serialization_from_float() -> None:
     dtype = "uint8"
     max_value = 137
